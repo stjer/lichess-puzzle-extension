@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lichess Puzzle Analysis</title>
+<style>
+:root{--bg:#171612;--card:#1f1d18;--line:#3a362c;--fg:#f5efe0;--mute:#a39b88;--acc:#f1c75b;--err:#f0836f}
+@media (prefers-color-scheme:light){:root{--bg:#f6f2e8;--card:#fffdf7;--line:#ddd5c0;--fg:#25221a;--mute:#6f6755;--acc:#b8860b;--err:#b3412e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Noto Sans KR",sans-serif}
+main{padding:12px 12px 40px}
+h1{font-size:17px;margin:0 0 8px}
+.mode{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute);margin-bottom:10px}
+.mode select{flex:1;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 6px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:10px}
+button,.btn{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 6px;text-decoration:none;text-align:center;display:inline-block}
+nav button{font-size:12px}
+nav button.on,button.pri{background:var(--acc);color:#1a1608;border-color:var(--acc);font-weight:700}
+section{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+section.on{display:block}
+label{display:block;font-size:12px;color:var(--mute);margin:8px 0 4px}
+input[type=password],input[type=text],input:not([type]),textarea{width:100%;font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:10px;padding:8px 9px}
+textarea{min-height:80px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.full{width:100%;margin-top:10px}
+.inrow{display:flex;gap:6px}
+.inrow input{flex:1;min-width:0}
+.inrow button{flex:none;width:76px}
+.note{font-size:12px;color:var(--mute);margin:6px 0 0}
+.note a,#msg a{color:var(--acc)}
+.chk{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mute);margin-top:8px}
+.chk label{margin:0}
+#list{margin-top:10px;display:grid;gap:6px}
+.row{display:flex;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+.row.last{border-color:#3fb950;background:rgba(63,185,80,.16)}
+.row .pid{flex:none;width:90px;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;color:var(--acc);font:700 13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:8px 0;text-align:center;white-space:nowrap}
+.row .pid:hover,.row .rv:hover{background:rgba(127,127,127,.18)}
+.row .rv{flex:none;width:42px;border:0;border-left:1px solid var(--line);border-radius:0;background:transparent;color:var(--mute);font-size:16px;padding:8px 0}
+.row .rv.on{color:#3fb950}
+.row.done .pid,.row.done a.main{opacity:.5}
+.row a.main{flex:1;min-width:0;display:block;padding:8px 10px;color:var(--fg);text-decoration:none;text-align:left;font-size:13px}
+.row a.main b{color:var(--acc)}
+.row a.main small{display:block;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#msg{min-height:20px;margin-top:10px;font-size:12px;color:var(--mute)}
+#msg.err{color:var(--err)}
+</style>
+</head>
+<body>
+<main>
+  <h1>♞ Lichess Puzzle Analysis</h1>
+  <div class="mode">
+    <span>열기 방식</span>
+    <select id="openMode">
+      <option value="reuse">현재 탭 재사용 (분석기 탭이 있으면 거기로 이동)</option>
+      <option value="new">항상 새 탭</option>
+    </select>
+  </div>
+
+  <nav>
+    <button data-tab="history" class="on">히스토리</button>
+    <button data-tab="link">퍼즐 링크</button>
+    <button data-tab="text">FEN</button>
+    <button data-tab="image">이미지</button>
+  </nav>
+
+  <section id="history" class="on">
+    <label for="token">Lichess 개인 토큰 (puzzle:read)</label>
+    <input id="token" type="password" autocomplete="off" placeholder="lip_...">
+    <p class="note"><a target="_blank" rel="noopener" href="https://lichess.org/account/oauth/token/create?scopes[]=puzzle:read&description=Puzzle+history">토큰 만들기 ↗</a> · 토큰은 Lichess로만 전송됩니다.</p>
+    <div class="chk"><input id="remember" type="checkbox"><label for="remember">이 브라우저에 토큰 저장 (저장하면 열 때 자동으로 불러옴)</label></div>
+    <button class="pri full" id="loadHist">최근 풀이 퍼즐 불러오기</button>
+    <div class="chk"><input id="onlyFail" type="checkbox"><label for="onlyFail">실패한 퍼즐(✗)만 보기</label></div>
+    <div class="chk"><input id="hideDone" type="checkbox"><label for="hideDone">복습 안 한 것만 보기</label></div>
+    <div id="list"></div>
+    <button class="full" id="more" hidden>더 보기</button>
+  </section>
+
+  <section id="link">
+    <label for="puzzleUrl">Lichess 퍼즐 링크 또는 ID</label>
+    <div class="inrow"><input id="puzzleUrl" placeholder="https://lichess.org/training/abcde"><button id="copyPuzzle" type="button" title="퍼즐 링크 복사">복사</button></div>
+    <p class="note" id="puzzleNote">Lichess 퍼즐 페이지(예: /training/mix)가 열려 있으면 이 칸에 링크가 자동으로 채워집니다.</p>
+    <button class="full" id="grabPuzzle">현재 탭에서 퍼즐 가져오기</button>
+    <button class="pri full" id="openPuzzle">분석기에서 열기</button>
+  </section>
+
+  <section id="text">
+    <label for="textIn">FEN 또는 간단한 PGN</label>
+    <textarea id="textIn" placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"></textarea>
+    <button class="pri full" id="openText">분석기에서 열기</button>
+  </section>
+
+  <section id="image">
+    <p class="note" style="margin-top:0">1) 아래 사이트에서 이미지를 FEN으로 변환 → 2) 결과 FEN을 붙여넣으면 Lichess 편집기가 열립니다.</p>
+    <a class="btn full" id="ocrLink" target="_blank" rel="noopener" href="https://helpman.komtera.lt/chessocr/">이미지 → FEN 변환 사이트 열기 ↗</a>
+    <label for="ocrFen">변환된 FEN (기물 배치만 있어도 됩니다)</label>
+    <textarea id="ocrFen" style="min-height:60px"></textarea>
+    <button class="pri full" id="openEditor">편집기에서 열기</button>
+  </section>
+
+  <div id="msg"></div>
+</main>
+<script src="chess.js"></script>
+<script src="sidepanel.js"></script>
+</body>
+</html>
